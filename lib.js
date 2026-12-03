@@ -7,15 +7,28 @@
  */
 
 'use strict';
+/* global fetch */
 
 const soajs = require("soajs");
-const request = require("request");
 
 if (!process.env.SOAJS_MAILER_CONFIGURATION) {
 	throw new Error('You must set SOAJS_MAILER_CONFIGURATION to point to a configuration.js file, you can find an example at repository root level.');
 }
 
 const configuration = require(process.env.SOAJS_MAILER_CONFIGURATION);
+
+// GET the url; cb(error, body text) outside the promise, as request called back
+function get(url, cb) {
+	let finish = (error, body) => process.nextTick(() => cb(error, body));
+	try {
+		fetch(url)
+			.then((response) => response.text().then((body) => finish(null, body)))
+			// fetch fails with "fetch failed" and the error of the connection as its cause
+			.catch((error) => finish(error && error.cause ? error.cause : error));
+	} catch (error) {
+		finish(error);
+	}
+}
 
 function checkCaptcha(req, res, cb) {
 	let captcha = req.soajs.inputmaskData.captcha;
@@ -24,7 +37,7 @@ function checkCaptcha(req, res, cb) {
 		let secret_key = configuration.GOOGLE_CAPTCHA_KEY;
 		let verificationUrl = configuration.GOOGLE_CAPTCHA_URL + "?secret=" + secret_key + "&response=" + captcha;
 		
-		request(verificationUrl, (error, response, body) => {
+		get(verificationUrl, (error, body) => {
 			if (error) {
 				req.soajs.log.error(error);
 				return res.json(req.soajs.buildResponse({
